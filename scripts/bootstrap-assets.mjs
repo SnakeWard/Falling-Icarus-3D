@@ -1,5 +1,10 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { deflateSync } from "node:zlib";
+
+async function exists(path) {
+  try { await access(path); return true; } catch { return false; }
+}
 
 const original = "https://raw.githubusercontent.com/SnakeWard/Falling-Icarus/a12160469ea1f1f28ae665a2eaa3c07e89060d9b";
 const audio = [
@@ -9,9 +14,15 @@ const audio = [
   "seraph-formation-iron-orbit.mp3", "seraph-formation-the-voice-below.mp3",
   "seraph-repose-changing-of-the-guard.mp3", "seventh-seal-omega.mp3",
 ];
-const fontCss = await (await fetch("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Orbitron:wght@500;700;800;900&display=swap")).text();
-const fonts = [...fontCss.matchAll(/font-family: '([^']+)'[\s\S]*?font-weight: (\d+);[\s\S]*?url\(([^)]+)\)/g)]
-  .map(match => [`public/fonts/${match[1].toLowerCase()}-${match[2]}.ttf`, match[3]]);
+const fontFiles = ["inter-400.ttf", "inter-600.ttf", "inter-700.ttf", "inter-800.ttf", "orbitron-500.ttf", "orbitron-700.ttf", "orbitron-800.ttf", "orbitron-900.ttf"];
+let fonts = [];
+if (!(await Promise.all(fontFiles.map(file => exists(`public/fonts/${file}`)))).every(Boolean)) {
+  const response = await fetch("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Orbitron:wght@500;700;800;900&display=swap");
+  if (!response.ok) throw new Error(`Unable to fetch font definitions: ${response.status}`);
+  const fontCss = await response.text();
+  fonts = [...fontCss.matchAll(/font-family: '([^']+)'[\s\S]*?font-weight: (\d+);[\s\S]*?url\(([^)]+)\)/g)]
+    .map(match => [`public/fonts/${match[1].toLowerCase()}-${match[2]}.ttf`, match[3]]);
+}
 
 const downloads = [
   ["src/game/original.html", `${original}/falling-icarus.html`],
@@ -23,9 +34,10 @@ const downloads = [
   ["public/fonts/orbitron-OFL.txt", "https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/OFL.txt"],
 ];
 for (const [path, url] of downloads) {
+  if (await exists(path)) { console.log(`Kept ${path}`); continue; }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Unable to fetch ${url}: ${response.status}`);
-  await mkdir(path.slice(0, path.lastIndexOf("/")), { recursive: true });
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(path, Buffer.from(await response.arrayBuffer()));
   console.log(`Fetched ${path}`);
 }
@@ -72,5 +84,8 @@ function icon(size) {
   header[8] = 8; header[9] = 6;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
-for (const size of [192, 512]) await writeFile(`public/icon-${size}.png`, icon(size));
-console.log("Generated PWA icons");
+for (const size of [192, 512]) {
+  const path = `public/icon-${size}.png`;
+  if (!(await exists(path))) await writeFile(path, icon(size));
+}
+console.log("PWA icons ready");

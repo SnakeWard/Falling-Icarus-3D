@@ -19,9 +19,11 @@ The original game rules remain authoritative. Three.js mirrors live gameplay ent
 ## Run locally
 
 ```sh
-npm ci
+npm install
 npm run dev
 ```
+
+Installation retrieves the original simulation, soundtrack, Worker files, and licensed fonts from the pinned source commit, then generates the install icons. Existing assets are kept on subsequent installs.
 
 Open the local Vite address in a modern WebGL-capable browser. If WebGL initialization fails, the game retains the original Canvas 2D presentation as a fallback.
 
