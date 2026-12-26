@@ -180,7 +180,8 @@ export class IcarusThreeRenderer {
   private createInstances(geo: THREE.BufferGeometry, count: number, additive: boolean): THREE.InstancedMesh {
     const material = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      vertexColors: true,
+      // Instanced colors are enabled by setColorAt(). Enabling vertexColors without
+      // a geometry color attribute multiplies every effect by black in WebGL.
       transparent: additive,
       opacity: additive ? 0.9 : 1,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
