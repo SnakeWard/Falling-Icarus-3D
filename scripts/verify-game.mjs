@@ -215,15 +215,37 @@ if (probe) {
   console.warn("WARN: window.__gameProbe not injected, skipping direction assertions (expose a player-coordinate probe in src/game/boot.ts)");
 }
 
-// 4) Gameplay screenshot + Esc pause + restart
+// 4) Fire the default weapon and prove that a live projectile is visible, not merely simulated.
+await page.keyboard.down("Space");
+await page.waitForTimeout(600);
+const firing = await page.evaluate(() => {
+  const game = window.__icarus;
+  const renderer = game?.threeRenderer;
+  if (!game || !renderer) return { error: "3D renderer is unavailable" };
+  renderer.render();
+  const bullet = game.playerBullets.at(-1);
+  const mesh = renderer.playerBullets;
+  if (!bullet || !mesh.count) return { error: "No rendered player projectile while FIRE is held" };
+  const gl = renderer.renderer.getContext();
+  const x = Math.max(0, Math.min(gl.drawingBufferWidth - 1, Math.round(bullet.x / game.width * gl.drawingBufferWidth)));
+  const y = Math.max(0, Math.min(gl.drawingBufferHeight - 1, Math.round((1 - bullet.y / game.height) * gl.drawingBufferHeight)));
+  const pixel = new Uint8Array(4);
+  gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  return { count: mesh.count, rgb: [pixel[0], pixel[1], pixel[2]], brightness: pixel[0] + pixel[1] + pixel[2] };
+});
+await page.keyboard.up("Space");
+if (firing.error) fail(firing.error);
+if (firing.brightness < 450) fail(`Player projectile is not visibly luminous (RGB=${firing.rgb.join(",")})`);
+
+// 5) Gameplay screenshot + Esc pause + restart
 await page.screenshot({ path: join(SHOTS, "02-gameplay.png") });
 await page.keyboard.press("Escape");
 await page.waitForTimeout(300);
 await page.screenshot({ path: join(SHOTS, "03-paused.png") });
 
-// 5) Zero console errors
+// 6) Zero console errors
 if (consoleErrors.length) fail(`${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 4).join(" | ")}`);
 
 await browser.close();
 server.close();
-console.log("VERIFY OK: render/enter/direction/pause/console all passed; screenshots in verification-shots/");
+console.log("VERIFY OK: render/enter/direction/firing/pause/console all passed; screenshots in verification-shots/");
